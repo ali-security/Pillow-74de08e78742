@@ -126,6 +126,23 @@ def test_rankfilter_error(filter: ImageFilter.RankFilter) -> None:
         im.filter(filter).getpixel((1, 1))
 
 
+@pytest.mark.parametrize(
+    "filter",
+    (
+        ImageFilter.MinFilter(1),
+        ImageFilter.MedianFilter(1),
+        ImageFilter.MaxFilter(1),
+        ImageFilter.RankFilter(3, 1),
+    ),
+)
+@pytest.mark.parametrize("size", ((0, 1), (1, 0), (0, 0)))
+def test_rankfilter_zero_dimension(
+    filter: ImageFilter.RankFilter, size: tuple[int, int]
+) -> None:
+    im = Image.new("L", size)
+    assert im.filter(filter).size == size
+
+
 def test_rankfilter_properties() -> None:
     rankfilter = ImageFilter.RankFilter(1, 2)
 
@@ -156,6 +173,14 @@ def test_expand_negative_margin(margins: tuple[int, int]) -> None:
     im = Image.new("L", (16, 16))
     with pytest.raises(ValueError, match="bad kernel size"):
         im.im.expand(*margins)
+
+
+@pytest.mark.parametrize("mode", ("L", "I"))
+@pytest.mark.parametrize("size", ((0, 1), (1, 0), (0, 0)))
+def test_expand_zero_dimension(mode: str, size: tuple[int, int]) -> None:
+    # Expanding an image with no pixels used to read its (NULL) rows
+    im = Image.new(mode, size)
+    assert im.im.expand(1, 2).size == (size[0] + 2, size[1] + 4)
 
 
 def test_builtinfilter_p() -> None:

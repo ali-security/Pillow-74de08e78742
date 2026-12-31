@@ -36,11 +36,57 @@ def test_sanity() -> None:
 
 def test_n_frames() -> None:
     with Image.open(TEST_FILE) as im:
+        assert isinstance(im, MicImagePlugin.MicImageFile)
         assert im.n_frames == 1
+
+        # Once set, n_frames should not be changed
+        im._n_frames = 2
+        im.frame = -1
+        im.seek(0)
+        assert im.n_frames == 2
 
 
 def test_is_animated() -> None:
     with Image.open(TEST_FILE) as im:
+        assert isinstance(im, MicImagePlugin.MicImageFile)
+        assert not im.is_animated
+
+        # Once set, is_animated should not be changed
+        im.is_animated = True
+        im.frame = -1
+        im.seek(0)
+        assert im.is_animated
+
+
+@pytest.mark.timeout(10)
+def test_n_frames_multiframe_tiff_stream() -> None:
+    import olefile
+
+    with Image.open(TEST_FILE) as im:
+        assert isinstance(im, MicImagePlugin.MicImageFile)
+
+        with im.ole.openstream(im.images[0]) as fp:
+            stream_size = len(fp.read())
+
+        # Replace the image stream with a TIFF that has several frames of its own
+        tiff = BytesIO()
+        frame = Image.new("L", (1, 1))
+        frame.save(tiff, "TIFF", save_all=True, append_images=[frame, frame])
+        tiff_data = tiff.getvalue()
+        assert len(tiff_data) <= stream_size
+        tiff_data += b"\x00" * (stream_size - len(tiff_data))
+
+        with open(TEST_FILE, "rb") as fp:
+            b = BytesIO(fp.read())
+        im.ole = olefile.OleFileIO(b, write_mode=True)
+        im.ole.write_stream(im.images[0], tiff_data)
+
+        im.frame = -1
+        im.seek(0)
+
+        # The MIC frame count is kept, rather than looping forever over the
+        # frames of the TIFF stream
+        assert im.n_frames == 1
         assert not im.is_animated
 
 
